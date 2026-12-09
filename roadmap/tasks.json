@@ -1566,7 +1566,7 @@
       "id": "import-or-workspace",
       "phase": "p2",
       "milestone": "later",
-      "status": "doing",
+      "status": "review",
       "priority": "P2",
       "size": "M",
       "title": "Import → OpenRefine workspace",
