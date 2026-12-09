@@ -207,20 +207,26 @@ pub(crate) fn write_atomic(path: &Path, f: impl FnOnce(&mut dyn Write) -> std::i
     result
 }
 
+/// The platform's per-user data folder, where OpenRefine keeps its workspace too: %APPDATA%,
+/// ~/Library/Application Support, or $XDG_DATA_HOME (~/.local/share).
+pub fn user_data() -> PathBuf {
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
+    } else {
+        std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+    };
+    base.unwrap_or_else(std::env::temp_dir)
+}
+
 impl Store {
     /// OXREFINE_HOME, else the platform's per-user data folder.
     pub fn default_root() -> PathBuf {
         if let Some(h) = std::env::var_os("OXREFINE_HOME") {
             return PathBuf::from(h);
         }
-        let base = if cfg!(windows) {
-            std::env::var_os("APPDATA").map(PathBuf::from)
-        } else if cfg!(target_os = "macos") {
-            std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
-        } else {
-            std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-        };
-        base.unwrap_or_else(std::env::temp_dir).join(if cfg!(any(windows, target_os = "macos")) { "OxRefine" } else { "oxrefine" })
+        user_data().join(if cfg!(any(windows, target_os = "macos")) { "OxRefine" } else { "oxrefine" })
     }
 
     pub fn root(&self) -> &Path {

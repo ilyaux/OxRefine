@@ -1003,6 +1003,130 @@ export function AskDialog({
   )
 }
 
+type WorkspaceProject = { path: string; id: string; name: string; modified?: string; rows?: number; imported: boolean }
+type Workspace = { path: string; found: boolean; projects: WorkspaceProject[] }
+
+/** Import → OpenRefine workspace: the projects in OpenRefine's own folder (or one typed in), imported one
+ * after another with their history. Projects imported before start unticked. */
+export function OpenRefineWorkspaceDialog({ onImport, onClose }: { onImport: (path: string) => Promise<void>; onClose: () => void }) {
+  const [folder, setFolder] = useState("")
+  const [workspace, setWorkspace] = useState<Workspace | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState<string | null>(null)
+  const [errors, setErrors] = useState<string[]>([])
+  const message = (e: unknown) => (e as Error)?.message ?? String(e)
+  const look = (path: string) => {
+    setErrors([])
+    call<Workspace>("openrefine_workspace", { path })
+      .then(({ data }) => {
+        setFolder(data.path)
+        setWorkspace(data)
+        setPicked(new Set(data.projects.filter((p) => !p.imported).map((p) => p.path)))
+      })
+      .catch((e) => setErrors([message(e)]))
+  }
+  useEffect(() => look(""), [])
+  const projects = workspace?.projects ?? []
+  const toggle = (path: string, on: boolean) =>
+    setPicked((s) => {
+      const next = new Set(s)
+      if (on) next.add(path)
+      else next.delete(path)
+      return next
+    })
+  const importPicked = async () => {
+    const list = projects.filter((p) => picked.has(p.path))
+    const failed: string[] = []
+    for (const [i, p] of list.entries()) {
+      setBusy(`Importing ${i + 1} of ${list.length}: ${p.name}`)
+      try {
+        await onImport(p.path)
+      } catch (e) {
+        failed.push(`${p.name}: ${message(e)}`)
+      }
+    }
+    setBusy(null)
+    if (!failed.length) return onClose()
+    look(folder)
+    setErrors(failed)
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Import from an OpenRefine workspace</DialogTitle>
+          <DialogDescription>
+            Each project comes over with its data and undo history. The workspace is only read. Close OpenRefine first, so its last changes are saved.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            look(folder)
+          }}
+        >
+          <Field>
+            <FieldLabel htmlFor="orw-folder">OpenRefine workspace folder</FieldLabel>
+            <div className="flex gap-2">
+              <Input id="orw-folder" className="font-mono" value={folder} disabled={!!busy} onChange={(e) => setFolder(e.target.value)} />
+              <Button type="submit" variant="outline" disabled={!!busy || !folder.trim()}>
+                Show projects
+              </Button>
+            </div>
+            {workspace && !workspace.found && (
+              <FieldDescription>No OpenRefine workspace here. OpenRefine keeps its projects in this folder unless it was started with -d; type that folder.</FieldDescription>
+            )}
+          </Field>
+        </form>
+        {workspace?.found &&
+          (projects.length ? (
+            <div className="flex max-h-80 flex-col overflow-auto border">
+              <Field orientation="horizontal" className="border-b px-3 py-2">
+                <Checkbox
+                  id="orw-all"
+                  checked={picked.size === projects.length}
+                  disabled={!!busy}
+                  onCheckedChange={(c) => setPicked(new Set(c ? projects.map((p) => p.path) : []))}
+                />
+                <FieldLabel htmlFor="orw-all">All {projects.length} projects</FieldLabel>
+              </Field>
+              {projects.map((p) => (
+                <Field key={p.path} orientation="horizontal" className="px-3 py-1.5">
+                  <Checkbox id={`orw-${p.id}`} checked={picked.has(p.path)} disabled={!!busy} onCheckedChange={(c) => toggle(p.path, !!c)} />
+                  <FieldLabel htmlFor={`orw-${p.id}`} className="min-w-0 flex-1 truncate font-normal">
+                    {p.name}
+                  </FieldLabel>
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                    {p.imported && "imported before · "}
+                    {typeof p.rows === "number" && `${p.rows.toLocaleString()} rows · `}
+                    {p.modified?.slice(0, 10)}
+                  </span>
+                </Field>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">This workspace has no projects.</p>
+          ))}
+        {errors.length > 0 && <FieldError errors={errors.map((m) => ({ message: m }))} />}
+        <DialogFooter>
+          {busy && (
+            <span role="status" className="flex min-w-0 items-center gap-2 truncate text-sm text-muted-foreground sm:mr-auto">
+              <Spinner />
+              {busy}
+            </span>
+          )}
+          <Button variant="outline" disabled={!!busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={!!busy || !picked.size} onClick={importPicked}>
+            Import {picked.size} project{picked.size === 1 ? "" : "s"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** OpenRefine's Undo/Redo as a full view: every step (go to one to undo or redo to it), and the recipe of
  * the steps picked, to copy or save; single-cell edits and undone steps can't go into a recipe. */
 export function HistoryView({

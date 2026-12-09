@@ -97,6 +97,7 @@ export function Home({
   onGoogle,
   onDatabase,
   onOpenRefine,
+  onWorkspace,
   onOpen,
   onRename,
   onError,
@@ -110,6 +111,7 @@ export function Home({
   onGoogle: () => void
   onDatabase: () => void
   onOpenRefine: () => void
+  onWorkspace: () => void
   onOpen: (id: string) => void
   onRename: (p: ProjectMeta, done: () => void) => void
   onError: (e: unknown) => void
@@ -153,6 +155,7 @@ export function Home({
         <Source title="Wikimedia Commons" hint="Category files matched to Commons M-ids" onClick={interact(onCommons)} />
         <Source title="From a database" hint="Saved connections, schema and SQL query results" onClick={interact(onDatabase)} />
         <Source title="Open an OpenRefine project" hint=".tar.gz export, undo history included" onClick={interact(onOpenRefine)} />
+        <Source title="From an OpenRefine workspace" hint="OpenRefine's own projects, several at once" onClick={interact(onWorkspace)} />
         <div className="border-t" />
         <div role="status" aria-live="polite" className={cn("border-b px-5 py-4", drop.dragging && "bg-foreground text-background")}>
           <p className="font-medium">{drop.busy ? "Preparing file…" : drop.dragging ? "Drop to preview the file" : "Or drop a file here"}</p>

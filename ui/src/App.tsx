@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Redo2Icon, SettingsIcon, Undo2Icon } from "lucide-react"
 import { call, facetColumns, isProjectArchive, listFacet, onProjectConflict, pickFile, saveToBrowser, upload, type ImportReport, rangeFacet, timeFacet, type Engine, type Facet, type FacetData, type ListFacet, type Op, type Summary } from "@/api"
-import { AskDialog, ClusterDialog, HistoryView, SortDialog, TransposeDialog, TransformDialog } from "@/Dialogs"
+import { AskDialog, ClusterDialog, HistoryView, OpenRefineWorkspaceDialog, SortDialog, TransposeDialog, TransformDialog } from "@/Dialogs"
 import { ScatterMatrix, selects } from "@/Scatterplot"
 import { Grid, RECON_FACETS, type ColumnAction, type SelectedCell } from "@/Grid"
 import { ExtendDialog, loadServices, ReconcileDialog } from "@/ReconcileDialog"
@@ -40,6 +40,7 @@ type Modal =
   | { kind: "commons" }
   | { kind: "google" }
   | { kind: "database" }
+  | { kind: "openrefine-workspace" }
   | { kind: "drop-archive"; path: string; name?: string }
   | { kind: "transform" | "add" | "fetch" | "cluster" | "sort" | "facet-list" | "facet-range" | "scatterplot"; column: string }
   | { kind: "transpose"; column: string; mode: "columns" | "rows" | "columnize" }
@@ -254,6 +255,11 @@ export function App() {
       return data.format === "openrefine-project" ? importProject(path) : setStaged({ path })
     })
   const openOpenRefine = () => withPath("open", "Open an OpenRefine project (.openrefine.tar.gz)", importProject)
+  const fromWorkspace = () => {
+    if (!selectionAllowed()) return
+    cancelDrop()
+    setModal({ kind: "openrefine-workspace" })
+  }
   const exportArchive = (original: boolean) =>
     withPath("openrefine", original ? "Export the preserved original archive" : "Export as an OpenRefine project", async (path) => {
       const file = isProjectArchive(path) ? path : path.replace(/\.gz$/i, "") + ".openrefine.tar.gz"
@@ -659,6 +665,7 @@ export function App() {
                   <DropdownMenuSeparator />
                   <DropdownMenuGroup>
                     <DropdownMenuItem onClick={openOpenRefine}>OpenRefine project…</DropdownMenuItem>
+                    <DropdownMenuItem onClick={fromWorkspace}>OpenRefine workspace…</DropdownMenuItem>
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -766,7 +773,7 @@ export function App() {
               </div>
             </>
           ) : (
-            <Home onImport={openFile} onPaste={pasteData} onUrl={fromUrl} onCommons={fromCommons} onGoogle={fromGoogle} onDatabase={fromDatabase} onOpenRefine={openOpenRefine} onOpen={openProject} onRename={renameProject} onError={fail} drop={{ dragging: drop.dragging, busy: drop.busy, enabled: dropEnabled }} onInteraction={cancelDrop} />
+            <Home onImport={openFile} onPaste={pasteData} onUrl={fromUrl} onCommons={fromCommons} onGoogle={fromGoogle} onDatabase={fromDatabase} onOpenRefine={openOpenRefine} onWorkspace={fromWorkspace} onOpen={openProject} onRename={renameProject} onError={fail} drop={{ dragging: drop.dragging, busy: drop.busy, enabled: dropEnabled }} onInteraction={cancelDrop} />
           )}
 
           <StatusBar>
@@ -842,6 +849,7 @@ export function App() {
             { label: "Import from Wikimedia Commons…", run: fromCommons },
             { label: "Import from a database…", run: fromDatabase },
             { label: "Open an OpenRefine project…", run: openOpenRefine },
+            { label: "Import from an OpenRefine workspace…", run: fromWorkspace },
           ]}
         />
         {modal?.kind === "ask" && <AskDialog key={`${modal.title}:${modal.label}`} {...modal} onClose={() => setModal(null)} />}
@@ -888,6 +896,9 @@ export function App() {
             }}
             onClose={() => setModal((current) => current?.kind === "commons" ? null : current)}
           />
+        )}
+        {modal?.kind === "openrefine-workspace" && (
+          <OpenRefineWorkspaceDialog onImport={importProject} onClose={() => setModal((current) => current?.kind === "openrefine-workspace" ? null : current)} />
         )}
         {modal?.kind === "database" && (
           <DatabaseImportDialog

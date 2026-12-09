@@ -13,6 +13,27 @@ The project opens with its data, stars, flags, reconciliation data and **its und
 
 A step that OxRefine can't redo, such as an operation from an extension it doesn't support yet, is merged into the starting data together with everything before it. You then see the data exactly as OpenRefine had it; only that part of the history can't be undone. OxRefine tells you when this happens and why.
 
+### All of OpenRefine's projects at once
+
+OxRefine can also read OpenRefine's workspace folder directly, so nothing needs exporting. Close OpenRefine first, so its last changes are saved, then choose **From an OpenRefine workspace** on the home screen (or **Import → OpenRefine workspace…**). The dialog lists the projects there with their names, sizes and dates; tick the ones to bring over and choose **Import**.
+
+| System | OpenRefine's workspace folder |
+| --- | --- |
+| Windows | `%APPDATA%\OpenRefine` |
+| macOS | `~/Library/Application Support/OpenRefine` |
+| Linux | `~/.local/share/openrefine` (or `$XDG_DATA_HOME/openrefine`) |
+
+OxRefine opens that folder by default. If OpenRefine was started with `-d` (or `refine.data_dir`), type that folder instead. Each project arrives exactly as from its archive, with its history; the workspace itself is only read. Projects imported before are marked and start unticked, so running it again brings over only the new ones.
+
+On a server, the same works without the app:
+
+```
+ox import-openrefine                                # OpenRefine's own workspace, into OxRefine's data folder
+ox import-openrefine /srv/openrefine --data /srv/oxrefine
+```
+
+It prints a line for each project and skips those imported before. Stop `ox serve` on that data folder first, or use the dialog in its page.
+
 ### Projects with additional extension data
 
 A Wikibase schema is not extra data: OxRefine reads it, keeps it with each step of the history and writes it back, so such a project exports normally. When an archive contains data OxRefine cannot interpret, such as other extensions' overlay models or extra files, OxRefine keeps an untouched copy of the entire source archive with the saved project. This also preserves unsupported history and survives an app restart. A warning stays visible while the project is open.

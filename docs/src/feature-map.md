@@ -14,6 +14,7 @@ OxRefine follows OpenRefine's layout: projects on a home screen, a grid of rows,
 | Wikimedia Commons extension: import a category | **Wikimedia Commons** on the home screen: category files matched to Commons M-ids |
 | Open project | Home screen, the project list |
 | Import project (`.openrefine.tar.gz`) | **Open an OpenRefine project** on the home screen, or **Import → OpenRefine project…**; it opens with its undo history |
+| — (OpenRefine has no import from another workspace) | **From an OpenRefine workspace** (or `ox import-openrefine`): OpenRefine's projects straight from its workspace folder, several at once, with their history |
 | Export → OpenRefine project archive | **Export → OpenRefine project**; OpenRefine opens it with OxRefine's history |
 | Rename and delete projects | Home screen, the project's buttons |
 | Project tags and metadata | **About** next to the project in the list: tags, description, creator and the rest; click a tag at the top to show only its projects. OpenRefine project archives carry them both ways |

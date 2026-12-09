@@ -1563,6 +1563,17 @@
       "ref": "issue #7"
     },
     {
+      "id": "import-or-workspace",
+      "phase": "p2",
+      "milestone": "later",
+      "status": "doing",
+      "priority": "P2",
+      "size": "M",
+      "title": "Import → OpenRefine workspace",
+      "detail": "Read OpenRefine's workspace folder in place (its default folder per system, or one typed in): list its <id>.project folders with names, rows and dates, and import the ones picked, each exactly as from its exported archive, with its history and any extension data kept. Projects imported before are marked and skipped by default. The same from the command line for servers: ox import-openrefine [WORKSPACE] [--data DIR].",
+      "ref": "issue #8"
+    },
+    {
       "id": "perf-cardinality-history",
       "phase": "p11",
       "milestone": "v1.0",

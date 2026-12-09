@@ -85,8 +85,12 @@ fn project_fingerprint(p: &Project) -> Result<String> {
 }
 
 /// Whether a file is an OpenRefine project export: a gzipped tar with OpenRefine's `data.zip` in it
-/// (a tar.gz of data files is imported as an archive instead).
+/// (a tar.gz of data files is imported as an archive instead), or a project folder in OpenRefine's
+/// workspace, which is what such an export packs.
 pub fn is_archive(path: &Path) -> bool {
+    if path.is_dir() {
+        return path.join("data.zip").is_file() && path.join("metadata.json").is_file();
+    }
     let Ok(f) = std::fs::File::open(path) else { return false };
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(BufReader::new(f)));
     let Ok(entries) = tar.entries() else { return false };
@@ -850,8 +854,12 @@ fn unzip(bytes: &[u8], name: &str) -> Result<String> {
     Ok(s)
 }
 
-/// Read an archive and work out the table at every history step it can.
+/// Read an archive, or a project folder in OpenRefine's workspace, and work out the table at every
+/// history step it can.
 pub fn read(path: &Path) -> Result<Archive> {
+    if path.is_dir() {
+        return read_bytes(Arc::new(pack(path)?), &file_stem(path));
+    }
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     read_bytes(Arc::new(bytes), &file_stem(path))
 }
@@ -1006,6 +1014,60 @@ fn read_bytes(source: Arc<Vec<u8>>, fallback_name: &str) -> Result<Archive> {
         source,
         opaque,
     })
+}
+
+/// A project folder packed as OpenRefine's own export packs it (every file but hidden ones, names
+/// relative to the folder), so it reads, and is preserved, exactly like an exported archive. Files
+/// OpenRefine has while it saves (data.temp.zip, data.old.zip, metadata.temp.json) aren't the project.
+fn pack(dir: &Path) -> Result<Vec<u8>> {
+    fn add(tar: &mut tar::Builder<flate2::write::GzEncoder<Vec<u8>>>, dir: &Path, prefix: &str) -> Result<()> {
+        let mut entries: Vec<_> = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let name = format!("{prefix}{}", e.file_name().to_string_lossy());
+            let path = e.path();
+            if name.rsplit('/').next().is_some_and(|n| n.starts_with('.') || n.contains(".temp.")) || name == "data.old.zip" {
+                continue;
+            }
+            if path.is_dir() {
+                add(tar, &path, &format!("{name}/"))?;
+                continue;
+            }
+            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let mut h = tar::Header::new_gnu();
+            h.set_size(bytes.len() as u64);
+            h.set_mode(0o644);
+            tar.append_data(&mut h, &name, bytes.as_slice()).map_err(err)?;
+        }
+        Ok(())
+    }
+    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(vec![], flate2::Compression::fast()));
+    add(&mut tar, dir, "")?;
+    tar.into_inner().and_then(|gz| gz.finish()).map_err(err)
+}
+
+/// Where OpenRefine 3.x keeps its projects unless started with -d (refine.data_dir).
+pub fn default_workspace() -> std::path::PathBuf {
+    crate::store::user_data().join(if cfg!(any(windows, target_os = "macos")) { "OpenRefine" } else { "openrefine" })
+}
+
+/// The projects in an OpenRefine workspace, one `<id>.project` folder each, most recently modified
+/// first: `{path, id, name, modified, rows}` from each project's metadata.json.
+pub fn workspace(dir: &Path) -> Result<Vec<J>> {
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut out: Vec<J> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "project") && is_archive(p))
+        .map(|p| {
+            let meta: J = std::fs::read(p.join("metadata.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(J::Null);
+            let id = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let name = meta["name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or(id.as_str()).to_string();
+            json!({ "path": p.to_string_lossy(), "id": id, "name": name, "modified": meta["modified"], "rows": meta["rowCount"] })
+        })
+        .collect();
+    out.sort_by(|a, b| b["modified"].as_str().cmp(&a["modified"].as_str()));
+    Ok(out)
 }
 
 fn file_stem(path: &Path) -> String {

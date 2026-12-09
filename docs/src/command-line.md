@@ -17,6 +17,14 @@ This replays an OpenRefine or OxRefine recipe on a file without opening a window
 
 If a recipe fails, `ox apply` exits with a nonzero status and identifies the step. It does not write the output file; an existing output remains untouched. Check the input's column names, types and any extension dependencies when [reusing a recipe](moving-over.md#reusing-a-recipe-on-another-file).
 
+## `ox import-openrefine`: OpenRefine's projects in one go
+
+```
+ox import-openrefine [WORKSPACE] [--data DIR]
+```
+
+Imports every project in an OpenRefine workspace folder (OpenRefine's own by default) into the data folder `DIR` (OxRefine's own by default), each with its history, as [Import → OpenRefine workspace](moving-over.md#all-of-openrefines-projects-at-once) does. The workspace is only read, and projects imported before are skipped, so it can run again after more work in OpenRefine. It prints a line per project and exits with a nonzero status if any couldn't be imported. While `ox serve` runs on `DIR`, import from its page instead.
+
 ## `ox serve`: OxRefine in a browser
 
 ```bash

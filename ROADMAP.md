@@ -6,7 +6,7 @@ Current release: [**v0.8.2**](https://github.com/ilyaux/OxRefine/releases/tag/v0
 
 <img src="docs/readme/roadmap.svg" width="100%" alt="Progress by phase: tasks done, in review, in progress and planned.">
 
-**119 of 137 tasks done.** Generated from `roadmap/tasks.json` by `node roadmap/build.mjs`; statuses follow the Kanzo board. **Done** is closed by the owner, **review** waits for the owner and doesn't count as done, **planned** is todo and backlog together. Shipped features may still be in review.
+**119 of 138 tasks done.** Generated from `roadmap/tasks.json` by `node roadmap/build.mjs`; statuses follow the Kanzo board. **Done** is closed by the owner, **review** waits for the owner and doesn't count as done, **planned** is todo and backlog together. Shipped features may still be in review.
 
 | Milestone | Tasks | Done | Review | In progress | Planned |
 |---|---|---|---|---|---|
@@ -14,8 +14,8 @@ Current release: [**v0.8.2**](https://github.com/ilyaux/OxRefine/releases/tag/v0
 | v0.2 | 46 | 45 | 0 | 1 | 0 |
 | v0.5 | 50 | 46 | 2 | 1 | 1 |
 | v1.0 | 14 | 12 | 2 | 0 | 0 |
-| later | 17 | 6 | 9 | 1 | 1 |
-| **Total** | **137** | **119** | **13** | **3** | **2** |
+| later | 18 | 6 | 9 | 2 | 1 |
+| **Total** | **138** | **119** | **13** | **4** | **2** |
 
 Milestones are planning groups, not release checklists: **v0.2** the core cleaning workflow, **v0.5** formats, clustering, exporters and distribution, **v1.0** reconciliation and UI parity, **later** specialised workflows. Features can ship before their group; the release notes say what each version has.
 
@@ -59,9 +59,10 @@ OpenRefine's data model: typed cells, records, persistent projects. **10 of 10 d
 
 ## Import
 
-Every format OpenRefine imports, with its options and preview. **13 of 14 done.**
+Every format OpenRefine imports, with its options and preview. **13 of 15 done.**
 
 - [ ] **RDF (N-Triples, N3, Turtle, RDF/XML, JSON-LD)** (review) — OpenRefine's RDF importers: one row per subject, one column per predicate, multiple values as record rows. Formats: RDF/N3, N-Triples, Turtle, RDF/XML, JSON-LD. Fixtures from OpenRefine. <sub>later · P2 · L · OpenRefine: RdfTripleImporter, RdfXmlTripleImporter, RdfJsonldTripleImporter</sub>
+- [ ] **Import → OpenRefine workspace** *(in progress)* — Read OpenRefine's workspace folder in place (its default folder per system, or one typed in): list its <id>.project folders with names, rows and dates, and import the ones picked, each exactly as from its exported archive, with its history and any extension data kept. Projects imported before are marked and skipped by default. The same from the command line for servers: ox import-openrefine [WORKSPACE] [--data DIR]. <sub>later · P2 · M · OpenRefine: issue #8</sub>
 
 <details><summary>13 done</summary>
 

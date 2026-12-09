@@ -437,6 +437,19 @@ fn run(s: &mut Session, cmd: &str, a: Args) -> Result<Value> {
         "database_save_profile" => return crate::database_profiles::save(store.ok_or("Database profiles need a project data directory")?, a.params["profile"].clone()),
         "database_delete_profile" => return crate::database_profiles::delete(store.ok_or("Database profiles need a project data directory")?, &a.id, &a.revision),
         "inspect" => return import::inspect(Path::new(&a.path)),
+        // OpenRefine's workspace folder (its default one without a path): its projects, and which are already here
+        "openrefine_workspace" => {
+            let dir = Some(a.path.trim()).filter(|p| !p.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(crate::orproject::default_workspace);
+            if !dir.is_dir() {
+                return Ok(json!({ "path": dir.to_string_lossy(), "found": false, "projects": [] }));
+            }
+            let here: std::collections::HashSet<String> = store.into_iter().flat_map(Store::list).filter_map(|m| m.source.map(|s| s.path)).collect();
+            let mut projects = crate::orproject::workspace(&dir)?;
+            for p in &mut projects {
+                p["imported"] = json!(here.contains(p["path"].as_str().unwrap_or_default()));
+            }
+            return Ok(json!({ "path": dir.to_string_lossy(), "found": true, "projects": projects }));
+        }
         "fixed_width_sample" => return import::fixed_width_sample(Path::new(&a.path), &a.options),
         "json_paths" => return import::json_paths(Path::new(&a.path), a.format.as_deref(), &a.options),
         "wikitext_tables" => return import::wikitext_tables(Path::new(&a.path), &a.options),

@@ -20,6 +20,9 @@ const USAGE: &str = "usage:
                                                         to 127.0.0.1 or localhost are answered; --allow-host adds a name a
                                                         reverse proxy passes on. MCP clients connect to /mcp; repeat --allow
                                                         for files they may use. --log prints each request to stderr
+  ox import-openrefine [WORKSPACE] [--data DIR]          import the projects of an OpenRefine workspace folder (OpenRefine's
+                                                        own by default) into DIR, with their history; it only reads the
+                                                        workspace, and skips projects imported before
   ox mcp [--data DIR] [--allow PATH] [--url http://127.0.0.1:3030] [--token T]
                                                         MCP over stdio for the projects in DIR: uses the ox serve of DIR if
                                                         one runs, else serves DIR itself. Repeat --allow for files/folders;
@@ -60,6 +63,7 @@ fn run_scoped() -> Result<(), String> {
         ["apply", recipe, input, "-o", out] => apply(recipe, input, out),
         ["serve", rest @ ..] => serve(rest),
         ["mcp", rest @ ..] => mcp::run(rest),
+        ["import-openrefine", rest @ ..] => import_openrefine(rest),
         _ => Err(USAGE.into()),
     }
 }
@@ -96,6 +100,72 @@ fn apply(recipe: &str, input: &str, out: &str) -> Result<(), String> {
     let t2 = p.table();
     ox_core::export::export_file(t2, &(0..t2.rows as u32).collect::<Vec<_>>(), ox_core::export::format_for(out), &serde_json::Value::Null, "data", out.as_ref())?;
     eprintln!("export  {:>9.1} ms   {out}", ms(t));
+    Ok(())
+}
+
+/// Every project of an OpenRefine workspace into a data folder, as the app's Import → OpenRefine
+/// workspace does: one at a time, each with its history, skipping those imported before.
+fn import_openrefine(args: &[&str]) -> Result<(), String> {
+    let (mut dir, mut data) = (String::new(), Store::default_root());
+    let mut it = args.iter();
+    while let Some(&a) = it.next() {
+        match a {
+            "--data" => data = it.next().ok_or("--data needs a folder")?.into(),
+            d => dir = d.to_string(),
+        }
+    }
+    let store = Store::open(&data)?;
+    let _lock = match web::claim(&data) {
+        web::Claim::Busy => return Err(format!("an ox serve uses {}: import there with Import → OpenRefine workspace…, or stop it first", data.display())),
+        web::Claim::Held(lock) => Some(lock),
+        web::Claim::Unsupported => None,
+    };
+    let mut session = Session::with_store(store);
+    let mut reply = ox_core::dispatch(&mut session, "openrefine_workspace", json!({ "path": dir }))?;
+    let found = reply["data"].take();
+    let workspace = found["path"].as_str().unwrap_or_default();
+    if found["found"] != json!(true) {
+        return Err(format!("no OpenRefine workspace at {workspace}; give the folder OpenRefine keeps its projects in (its -d option)"));
+    }
+    let projects = found["projects"].as_array().cloned().unwrap_or_default();
+    let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
+    eprintln!("{} in {workspace}", count(projects.len(), "project"));
+    let (mut imported, mut failed) = (0, 0);
+    for p in &projects {
+        let name = p["name"].as_str().unwrap_or_default();
+        if p["imported"] == json!(true) {
+            eprintln!("  {name}: imported before, skipped");
+            continue;
+        }
+        match ox_core::dispatch(&mut session, "import_project", json!({ "path": p["path"] })) {
+            Ok(reply) => {
+                let d = &reply["data"];
+                let r = &d["report"];
+                let mut notes = vec![];
+                if let Some(n) = r["merged"].as_u64().filter(|&n| n > 0) {
+                    notes.push(format!("the first {n} steps merged into the starting data"));
+                }
+                if let Some(n) = r["dropped"].as_u64().filter(|&n| n > 0) {
+                    notes.push(format!("{n} undone steps left out"));
+                }
+                if let Some(w) = d["archiveWarning"].as_str() {
+                    notes.push(w.to_string());
+                }
+                let notes = if notes.is_empty() { String::new() } else { format!(" ({})", notes.join("; ")) };
+                let rows = count(d["rows"].as_u64().unwrap_or(0) as usize, "row");
+                eprintln!("  {name}: {rows}, {}{notes}", count(d["history"].as_array().map_or(0, Vec::len), "history step"));
+                imported += 1;
+            }
+            Err(e) => {
+                eprintln!("  {name}: not imported: {e}");
+                failed += 1;
+            }
+        }
+    }
+    eprintln!("imported {} into {}", count(imported, "project"), data.display());
+    if failed > 0 {
+        return Err(format!("{failed} of {} projects couldn't be imported", projects.len()));
+    }
     Ok(())
 }
 
