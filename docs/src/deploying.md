@@ -160,6 +160,7 @@ The container runs `ox serve --host 0.0.0.0` with projects in `/data`. Without `
 ## When something goes wrong
 
 - **A note instead of the app.** OxRefine refused the request, and the note says why: the link without its token, or a host name it doesn't answer. stderr says the same, with the flag to add.
+- **"The token in this link isn't the one…"** The link has a token, but another one. Use the link OxRefine printed when it started; it carries the token encoded, so tokens with `+`, `/` or `=` work too. If that link fails as well, an older `ox serve` with another token may still hold the port: `ps aux | grep "ox serve"`.
 - **502, 503 or 504 from the proxy.** The proxy didn't get an answer from OxRefine. Check it runs and listens where the proxy looks: `curl http://127.0.0.1:3030/healthz` on the proxy's machine answers `ok`. Some proxies (Pound, Traefik) keep a backend marked as down for a while after a failed connection. A 504 on a long import means the proxy's timeout is too short: give it minutes.
 - **413 on an upload.** The proxy caps request bodies: `client_max_body_size 0` in nginx, `LimitRequestBody 0` in Apache.
 - **A blank page.** The page loaded but its scripts didn't. Look at the proxy's log for the page's files under `/ox/assets/`: a 404 there means the proxy sends OxRefine a path it doesn't serve; check the path mapping above.

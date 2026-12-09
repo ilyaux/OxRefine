@@ -143,8 +143,13 @@ export type Op = { op: string } & Record<string, unknown>
 export const isTauri = "__TAURI_INTERNALS__" in window
 
 // `ox serve --host`: the link carries a token; this tab keeps it and sends it with every request
+export const linkToken = (search: string) => {
+  // decodeURIComponent, not URLSearchParams: a token with + (base64) must not turn into a space
+  const raw = /[?&]token=([^&#]*)/.exec(search)?.[1]
+  try { return raw === undefined ? null : decodeURIComponent(raw) } catch { return raw ?? null }
+}
 const token = (() => {
-  const q = new URLSearchParams(location.search).get("token")
+  const q = linkToken(location.search)
   try {
     if (q) sessionStorage.setItem("ox-token", q)
     return q ?? sessionStorage.getItem("ox-token")

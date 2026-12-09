@@ -5,13 +5,13 @@ import vm from "node:vm"
 import ts from "typescript"
 
 let nextPage = 0
-function api(storage = new Map()) {
+function api(storage = new Map(), search = "") {
   const requests = [], exports = {}
   const code = ts.transpileModule(readFileSync(new URL("../src/api.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023 },
   }).outputText
   vm.runInNewContext(code, {
-    exports, require: () => ({}), window: {}, location: { search: "" }, URLSearchParams,
+    exports, require: () => ({}), window: {}, location: { search }, URLSearchParams,
     crypto: { randomUUID: () => `page-${++nextPage}` },
     sessionStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
     fetch: (url, options) => new Promise((resolve) => requests.push({ url, options,
@@ -172,4 +172,16 @@ test("database profile/query commands stay free of project revisions, CAS errors
   const create = a.call("database_create", { id: "snapshot", name: "Data" })
   a.requests.at(-1).reply(response("new", "epoch-0", { id: "new" })); await create
   assert.equal(JSON.parse(a.storage.get("ox-project-context")).project, "new")
+})
+
+test("a token with + from the link reaches the server unchanged, as + or %2B", async () => {
+  for (const search of ["?token=a+b/c==", "?x=1&token=a%2Bb%2Fc%3D%3D"]) {
+    const a = api(new Map(), search)
+    assert.equal(a.linkToken(search), "a+b/c==")
+    const read = a.call("projects")
+    assert.equal(a.requests.at(-1).options.headers.Authorization, "Bearer a+b/c==", search)
+    assert.equal(a.storage.get("ox-token"), "a+b/c==")
+    a.requests.at(-1).reply(response(null, null, [])); await read
+  }
+  assert.equal(api().linkToken("?path=x"), null)
 })

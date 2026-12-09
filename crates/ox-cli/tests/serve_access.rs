@@ -145,6 +145,28 @@ fn a_token_from_the_environment_guards_everything_but_the_health_check() {
 }
 
 #[test]
+fn a_base64_token_works_with_its_plus_signs_and_a_different_token_is_named() {
+    // openssl rand -base64 makes tokens with + / =; form decoding would read + as a space
+    let s = Server::start(&[], &[("OXREFINE_TOKEN", "a+b/c==")]);
+    for path in ["/?token=a+b/c==", "/?token=a%2Bb%2Fc%3D%3D"] {
+        assert_eq!(s.request("GET", path, "localhost", &[], "").0, 200, "{path}");
+    }
+    assert_eq!(s.api("localhost", &["Authorization: Bearer a+b/c=="]).0, 200);
+    // the printed link carries the token encoded, so it works pasted anywhere
+    let link = s.stderr().into_iter().find(|l| l.starts_with("OxRefine on http://")).unwrap();
+    assert!(link.ends_with("/?token=a%2Bb%2Fc%3D%3D"), "{link}");
+    // another token is told apart from none: an older server still on the port is the usual cause
+    let (status, _, page) = s.request("GET", "/?token=older", "localhost", &[], "");
+    assert_eq!(status, 403);
+    assert!(page.contains("isn't the one this OxRefine was started with"), "{page}");
+    let (status, error) = s.api("localhost", &["Authorization: Bearer older"]);
+    assert_eq!(status, 403);
+    assert!(error.contains("isn't the one"), "{error}");
+    assert!(s.stderr().iter().any(|l| l.contains("refused a request with a different access token")), "{:?}", s.stderr());
+    assert!(s.request("GET", "/", "localhost", &[], "").2.contains("needs its access link"), "no token at all");
+}
+
+#[test]
 fn head_requests_referrer_policy_and_the_request_log() {
     let s = Server::start(&["--token", "log-secret", "--log"], &[]);
     // HEAD answers like GET, without the body

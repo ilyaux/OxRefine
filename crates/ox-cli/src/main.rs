@@ -131,6 +131,8 @@ fn host_name(h: &str) -> String {
 enum Refusal {
     /// a server with a token, and a request without it
     Token,
+    /// a server with a token, and a request with another one
+    WrongToken,
     /// a server without a token, and a request addressed to another host name (DNS rebinding)
     Host(String),
 }
@@ -139,6 +141,7 @@ impl Refusal {
     fn text(&self) -> String {
         match self {
             Refusal::Token => "This OxRefine needs its access link, the address with ?token=… at the end. Ask whoever runs it for the link.".into(),
+            Refusal::WrongToken => "The token in this link isn't the one this OxRefine was started with. Use the link it printed when it started.".into(),
             Refusal::Host(name) => format!(
                 "This OxRefine answers only requests addressed to 127.0.0.1 or localhost, and this one was addressed to {name}. \
 Behind a reverse proxy that passes on the visitor's host name, whoever runs it can add --allow-host {name}, or start it with --token."
@@ -148,6 +151,9 @@ Behind a reverse proxy that passes on the visitor's host name, whoever runs it c
     fn log(&self) -> String {
         match self {
             Refusal::Token => "refused a request without the access token: open the link with ?token=… printed above".into(),
+            Refusal::WrongToken => "refused a request with a different access token: open the link printed above \
+(is an older ox serve with another token still running on this port?)"
+                .into(),
             Refusal::Host(name) => format!(
                 "refused requests addressed to {name}: without a token ox serve answers only 127.0.0.1 and localhost; \
 behind a reverse proxy that passes on the visitor's host name, add --allow-host {name}, or use --token"
@@ -175,6 +181,18 @@ fn new_token() -> Result<String, String> {
     let mut b = [0u8; 18];
     getrandom::fill(&mut b).map_err(|e| e.to_string())?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
+}
+
+/// The ?token= of a link as typed and as decoded: a token with + (base64) works whether the link
+/// carries it as + or as %2B, though form decoding reads + as a space.
+fn given(url: &str) -> Vec<String> {
+    let raw = url.split_once('?').and_then(|(_, q)| q.split('&').find_map(|kv| kv.strip_prefix("token=")));
+    raw.map(|r| vec![r.to_string(), unescape(&r.replace('+', "%2B")), unescape(r)]).unwrap_or_default()
+}
+
+/// A token as it goes into a printed link, which then works in any browser or client.
+fn link_token(t: &str) -> String {
+    t.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 fn query(url: &str, key: &str) -> Option<String> {
@@ -246,7 +264,7 @@ fn serve(args: &[&str]) -> Result<(), String> {
     eprintln!("projects are saved in {}", data.display());
     let shown = if host == "0.0.0.0" || host == "::" { "<this machine's address>".to_string() } else { host.clone() };
     match &listener.token {
-        Some(t) => eprintln!("OxRefine on http://{shown}:{port}/?token={t}\n(anyone with this link can read and write files as this user)"),
+        Some(t) => eprintln!("OxRefine on http://{shown}:{port}/?token={}\n(anyone with this link can read and write files as this user)", link_token(t)),
         None => eprintln!("OxRefine on http://127.0.0.1:{port}/"),
     }
     if listener.token.is_none() && !listener.hosts.is_empty() {
@@ -282,7 +300,7 @@ fn embedded(data: &Path, lock: Option<std::fs::File>) -> Result<web::Host, Strin
             eprintln!("warning: other ox mcp processes won't find this host ({e})");
         }
     }
-    eprintln!("OxRefine for this assistant: projects in {}; watch them at http://127.0.0.1:{port}/?token={token}", data.display());
+    eprintln!("OxRefine for this assistant: projects in {}; watch them at http://127.0.0.1:{port}/?token={}", data.display(), link_token(&token));
     std::thread::spawn(move || {
         listen(server, listener);
         drop(lock);
@@ -324,7 +342,8 @@ impl Listener {
     /// can't reach this server through a DNS name it controls.
     fn access(&self, host: Option<&str>, authorization: Option<&str>, url: &str) -> Result<(), Refusal> {
         match &self.token {
-            Some(t) if authorization == Some(&format!("Bearer {t}")) || query(url, "token").as_ref() == Some(t) => Ok(()),
+            Some(t) if authorization == Some(&format!("Bearer {t}")) || given(url).iter().any(|g| g == t) => Ok(()),
+            Some(_) if authorization.is_some_and(|a| a.starts_with("Bearer ")) || !given(url).is_empty() => Err(Refusal::WrongToken),
             Some(_) => Err(Refusal::Token),
             None => {
                 let name = host.map(host_name).unwrap_or_default();
